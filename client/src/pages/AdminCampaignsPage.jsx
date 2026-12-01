@@ -138,7 +138,25 @@ export default function AdminCampaignsPage() {
         </div>
 
         <div className="mt-5">
-          <p className="mb-3 text-sm font-medium text-slate-200">Target users</p>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium text-slate-200">Target users ({form.targetUsers.length} selected)</p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setForm((current) => ({ ...current, targetUsers: participants.map((p) => p._id) }))}
+                className="rounded border border-slate-700 px-2.5 py-1 text-xs text-cyan-300 hover:bg-slate-800"
+              >
+                Select all
+              </button>
+              <button
+                type="button"
+                onClick={() => setForm((current) => ({ ...current, targetUsers: [] }))}
+                className="rounded border border-slate-700 px-2.5 py-1 text-xs text-slate-400 hover:bg-slate-800"
+              >
+                Clear
+              </button>
+            </div>
+          </div>
           <div className="grid max-h-56 gap-2 overflow-auto rounded-lg border border-slate-800 bg-slate-950 p-3 md:grid-cols-2">
             {participants.map((participant) => (
               <label key={participant._id} className="flex items-center gap-2 rounded-lg border border-slate-800 p-2 text-sm text-slate-200">

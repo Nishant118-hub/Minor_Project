@@ -19,12 +19,14 @@ const EmployeeDashboardPage = lazy(() => import('./pages/EmployeeDashboardPage')
 const EmployeeIncidentsPage = lazy(() => import('./pages/EmployeeIncidentsPage'));
 const EmployeeProfilePage = lazy(() => import('./pages/EmployeeProfilePage'));
 const EmployeeSimulationsPage = lazy(() => import('./pages/EmployeeSimulationsPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const ManagerDashboardPage = lazy(() => import('./pages/ManagerDashboardPage'));
 const ManagerReportsPage = lazy(() => import('./pages/ManagerReportsPage'));
 const ManagerTeamPage = lazy(() => import('./pages/ManagerTeamPage'));
 const RecommendationsPage = lazy(() => import('./pages/RecommendationsPage'));
 const RegistrationPage = lazy(() => import('./pages/RegistrationPage'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const TrainingPage = lazy(() => import('./pages/TrainingPage'));
 const MetaverseSecurityPage = lazy(() => import('./pages/MetaverseSecurityPage'));
 
@@ -34,6 +36,8 @@ export default function App() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/register" element={<RegistrationPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route element={<ProtectedRoute />}>
         <Route element={<AppLayout />}>
           <Route index element={<RoleLanding />} />

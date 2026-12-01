@@ -171,6 +171,37 @@ export async function sendTrainingAssignmentNotifications(
   });
 }
 
+export async function sendPasswordResetEmail(
+  user,
+  token,
+  { env = process.env, createTransport = nodemailer.createTransport } = {}
+) {
+  return deliverNotifications([user], {
+    env,
+    createTransport,
+    appPath: `/reset-password?token=${encodeURIComponent(token)}`,
+    messageForRecipient: (recipient, settings) => {
+      const safeName = escapeHtml(recipient.name);
+      return {
+        from: settings.from,
+        to: recipient.email,
+        subject: 'Cyber Awareness Platform — Password Reset Request',
+        text: [
+          'Cyber Awareness Platform — Password Reset',
+          '',
+          `Hello ${recipient.name},`,
+          '',
+          'We received a request to reset your account password. Use the link below within 15 minutes:',
+          settings.appUrl,
+          '',
+          'If you did not request this, you can safely ignore this message.'
+        ].join('\n'),
+        html: `<p>Cyber Awareness Platform — Password Reset</p><p>Hello ${safeName},</p><p>We received a request to reset your account password. Click the link below within 15 minutes:</p><p><a href="${escapeHtml(settings.appUrl)}">Reset your password</a></p><p>If you did not request this, you can safely ignore this message.</p>`
+      };
+    }
+  });
+}
+
 export async function sendSimulationCampaignNotifications(
   participants,
   campaign,

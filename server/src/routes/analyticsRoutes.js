@@ -41,6 +41,7 @@ router.get('/leaderboard', asyncHandler(async (_request, response) => {
   response.json({
     success: true,
     leaderboard: data.leaderboard,
+    individualLeaderboard: data.individualLeaderboard,
     teamChallenge: data.teamChallenge
   });
 }));

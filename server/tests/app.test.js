@@ -9,6 +9,12 @@ import { sendSimulationCampaignNotifications } from '../src/services/trainingNot
 import { validateTrainingAssignment } from '../src/validators/trainingAssignmentValidator.js';
 import { validateTrainingCreate } from '../src/validators/trainingValidator.js';
 import { validateCampaignCreate } from '../src/validators/campaignValidator.js';
+import { validateForgotPassword, validateResetPassword } from '../src/validators/authValidator.js';
+import { validateUserUpdate } from '../src/validators/userValidator.js';
+import { validateDepartmentCreate } from '../src/validators/departmentValidator.js';
+import { generateQuestionsFromModuleDetails, extractQuestionsFromUploadedFile } from '../src/services/quizGeneratorService.js';
+import { generateMediaRecommendations } from '../src/services/mediaRecommendationService.js';
+import * as XLSX from 'xlsx';
 
 test('health endpoint reports the server status', async () => {
   const response = await request(app).get('/health');
@@ -308,4 +314,79 @@ test('campaign email notices reject unenrolled recipients and cap delivery batch
   assert.equal(overLimit.status, 'recipient_limit_exceeded');
   assert.equal(overLimit.skipped, 101);
   assert.equal(transportCreated, false);
+});
+
+test('forgot and reset password validators enforce email, token, and password bounds', () => {
+  assert.deepEqual(validateForgotPassword({ email: 'Ava@Cyber.local' }), { email: 'ava@cyber.local' });
+  assert.throws(() => validateForgotPassword({ email: 'invalid-email' }), /valid email address/);
+  const reset = validateResetPassword({ token: 'abcdef123456', password: 'NewPassword123!' });
+  assert.equal(reset.token, 'abcdef123456');
+  assert.throws(() => validateResetPassword({ token: 'abcdef123456', password: 'short' }), /Password is required/);
+});
+
+test('user update allows empty password to keep existing password unchanged', () => {
+  const updated = validateUserUpdate({ name: 'Ava Updated', password: '' });
+  assert.equal(updated.name, 'Ava Updated');
+  assert.equal(updated.password, undefined);
+  assert.throws(() => validateUserUpdate({ name: 'Ava Updated', password: '123' }), /between 8 and 128 characters/);
+});
+
+test('department creation requires an active manager assignment', () => {
+  assert.throws(() => validateDepartmentCreate({ name: 'Finance', description: 'Billing team' }), /active manager must be assigned/);
+  const valid = validateDepartmentCreate({ name: 'Finance', manager: '507f1f77bcf86cd799439011' });
+  assert.equal(valid.manager, '507f1f77bcf86cd799439011');
+});
+
+test('AI quiz generator produces valid questions from module details and Excel files', async () => {
+  const fromDetails = await generateQuestionsFromModuleDetails({
+    title: 'UPI & Phishing Defense',
+    description: 'Never enter your UPI PIN to receive cashback. Always verify unexpected sender domains before clicking links.',
+    category: 'Phishing & UPI Fraud',
+    tags: ['upi', 'phishing'],
+    difficulty: 'BEGINNER',
+    questionCount: 4
+  });
+  assert.equal(fromDetails.questions.length, 4);
+  for (const q of fromDetails.questions) {
+    assert.ok(q.question.length > 5);
+    assert.equal(q.options.length, 4);
+    assert.ok(q.correctAnswer >= 0 && q.correctAnswer <= 3);
+  }
+
+  const sheet = XLSX.utils.json_to_sheet([
+    {
+      Question: 'What should you do when an unsolicited MFA prompt arrives?',
+      OptionA: 'Approve it immediately',
+      OptionB: 'Deny and report it to Security',
+      OptionC: 'Share the code with callers',
+      OptionD: 'Turn off MFA',
+      CorrectAnswer: 'B',
+      Explanation: 'Deny unsolicited MFA prompts immediately.'
+    }
+  ]);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, sheet, 'Quiz');
+  const buffer = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+  const fromExcel = await extractQuestionsFromUploadedFile({
+    originalname: 'mfa_quiz.xlsx',
+    mimetype: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer
+  });
+  assert.equal(fromExcel.questions.length, 1);
+  assert.equal(fromExcel.questions[0].correctAnswer, 1);
+});
+
+test('media recommendations cover YouTube, social media platforms, and security blogs', () => {
+  const media = generateMediaRecommendations({
+    riskTier: 'HIGH',
+    weakAreas: ['Credential Safety', 'Link Verification'],
+    categoryOutcomes: { upi_fraud: { clicks: 1 } }
+  });
+  const platforms = new Set(media.map((item) => item.platform));
+  assert.ok(platforms.has('YouTube'));
+  assert.ok(platforms.has('LinkedIn'));
+  assert.ok(platforms.has('Instagram'));
+  assert.ok(platforms.has('X / Twitter'));
+  assert.ok(platforms.has('Security Blog'));
 });

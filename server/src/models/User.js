@@ -33,6 +33,8 @@ const userSchema = new mongoose.Schema(
       lastCompletedDate: { type: String, default: null }
     },
     isSecurityChampion: { type: Boolean, default: false },
+    resetPasswordToken: { type: String, default: null, select: false },
+    resetPasswordExpires: { type: Date, default: null, select: false },
     lastLoginAt: { type: Date, default: null }
   },
   { timestamps: true }

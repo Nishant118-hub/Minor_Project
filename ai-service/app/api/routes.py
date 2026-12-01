@@ -3,9 +3,18 @@ from fastapi import APIRouter, HTTPException, Query, status
 from ..feature_engineering import normalize_features
 from ..recommendation_engine import recommend_training
 from ..risk_model import ml_model_available, predict_ml_risk, predict_rule_based_risk, train_synthetic_model
-from ..schemas import FeaturePayload, ModelTrainingResponse, RecommendationRequest, RecommendationResponse, SyntheticTrainingRequest
-from ..schemas import MetaverseAnalysisRequest
+from ..schemas import (
+    FeaturePayload,
+    MetaverseAnalysisRequest,
+    ModelTrainingResponse,
+    QuizGenerationRequest,
+    QuizGenerationResponse,
+    RecommendationRequest,
+    RecommendationResponse,
+    SyntheticTrainingRequest,
+)
 from ..metaverse_engine import analyze_metaverse
+from ..quiz_generator import generate_quiz_from_details
 
 router = APIRouter(tags=["AI service"])
 
@@ -45,3 +54,9 @@ def recommend_training_endpoint(request: RecommendationRequest) -> Recommendatio
 def train_model(request: SyntheticTrainingRequest) -> ModelTrainingResponse:
     """Train a development-only synthetic classifier without replacing the production model."""
     return ModelTrainingResponse(**train_synthetic_model(samples=request.samples, seed=request.seed))
+
+
+@router.post("/generate-quiz")
+def generate_quiz_endpoint(request: QuizGenerationRequest) -> QuizGenerationResponse:
+    """Generate cybersecurity awareness quiz questions from module metadata and content."""
+    return generate_quiz_from_details(request)

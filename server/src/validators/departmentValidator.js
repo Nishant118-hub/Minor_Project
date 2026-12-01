@@ -10,15 +10,23 @@ function text(value, field, required, maxLength) {
 
 export function validateDepartmentCreate(payload = {}) {
   const name = text(payload.name, 'Name', true, 100);
-  const description = payload.description === undefined ? '' : text(payload.description, 'Description', false, 500);
-  return { name, description, manager: payload.manager || null };
+  const description = payload.description === undefined || payload.description === '' ? '' : text(payload.description, 'Description', false, 500);
+  const manager = typeof payload.manager === 'string' && payload.manager.trim() ? payload.manager.trim() : null;
+  if (!manager) {
+    throw new AppError('An active manager must be assigned when creating a department.', 400);
+  }
+  return { name, description, manager };
 }
 
 export function validateDepartmentUpdate(payload = {}) {
   const values = {};
   if (payload.name !== undefined) values.name = text(payload.name, 'Name', false, 100);
-  if (payload.description !== undefined) values.description = text(payload.description, 'Description', false, 500);
-  if (payload.manager !== undefined) values.manager = payload.manager || null;
+  if (payload.description !== undefined) {
+    values.description = payload.description === '' ? '' : text(payload.description, 'Description', false, 500);
+  }
+  if (payload.manager !== undefined) {
+    values.manager = typeof payload.manager === 'string' && payload.manager.trim() ? payload.manager.trim() : null;
+  }
   if (!Object.keys(values).length) throw new AppError('Provide at least one valid field to update.', 400);
   return values;
 }

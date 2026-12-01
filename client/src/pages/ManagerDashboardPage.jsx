@@ -1,13 +1,34 @@
 import { useEffect, useState } from 'react';
-import { Bar, BarChart, Cell, Legend, Line, LineChart, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis
+} from 'recharts';
 import { getManagerDashboard } from '../services/dashboardService';
 
-const riskColors = { LOW: '#00ff41', MEDIUM: '#a3d8a3', HIGH: '#ff5b5b' };
-const chartText = '#78ae78';
+const riskColors = { LOW: '#00ff66', MEDIUM: '#fbbf24', HIGH: '#fb7185' };
+const chartText = '#a7f3d0';
+const tooltipStyle = {
+  backgroundColor: '#040704',
+  border: '1px solid #00ff66',
+  borderRadius: '8px',
+  color: '#ecfdf5',
+  fontSize: '12px'
+};
 
 function MetricCard({ label, value, accent = 'text-cyan-400' }) {
   return (
-    <article className="rounded-xl border border-slate-800 bg-slate-900 p-5">
+    <article className="rounded-xl border border-slate-800 bg-slate-900/90 p-5">
       <p className="text-sm text-slate-400">{label}</p>
       <p className={`mt-2 text-3xl font-bold ${accent}`}>{value}</p>
     </article>
@@ -16,9 +37,9 @@ function MetricCard({ label, value, accent = 'text-cyan-400' }) {
 
 function ChartCard({ title, children }) {
   return (
-    <section className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-      <h2 className="mb-5 text-lg font-semibold">{title}</h2>
-      <div className="h-72">{children}</div>
+    <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5">
+      <h2 className="mb-4 text-lg font-semibold text-slate-100">{title}</h2>
+      <div className="h-72 w-full">{children}</div>
     </section>
   );
 }
@@ -37,6 +58,7 @@ export default function ManagerDashboardPage() {
   if (!dashboard) return <div className="rounded-xl border border-slate-800 bg-slate-900 p-6 text-slate-300">Loading department awareness metrics…</div>;
 
   const { metrics, charts } = dashboard;
+  const totalRiskCount = (charts.riskDistribution || []).reduce((sum, item) => sum + (item.value || 0), 0);
 
   return (
     <div className="space-y-6">
@@ -56,57 +78,89 @@ export default function ManagerDashboardPage() {
 
       <section className="grid gap-6 xl:grid-cols-2">
         <ChartCard title="Risk distribution">
-          <ResponsiveContainer width="100%" height="100%">
-            <PieChart>
-              <Pie data={charts.riskDistribution} dataKey="value" nameKey="name" outerRadius={95} label>
-                {charts.riskDistribution.map((entry) => <Cell key={entry.name} fill={riskColors[entry.name]} />)}
-              </Pie>
-              <Tooltip />
-              <Legend />
-            </PieChart>
-          </ResponsiveContainer>
+          {totalRiskCount === 0 ? (
+            <div className="grid h-full place-items-center text-sm text-slate-400">No risk assessments recorded yet.</div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={charts.riskDistribution}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="45%"
+                  innerRadius={45}
+                  outerRadius={78}
+                  paddingAngle={3}
+                  label={({ name, value }) => (value > 0 ? `${name}: ${value}` : '')}
+                  labelLine={false}
+                >
+                  {charts.riskDistribution.map((entry) => (
+                    <Cell key={entry.name} fill={riskColors[entry.name] || '#00ff66'} stroke="#040704" strokeWidth={2} />
+                  ))}
+                </Pie>
+                <Tooltip contentStyle={tooltipStyle} itemStyle={{ color: '#ecfdf5' }} />
+                <Legend wrapperStyle={{ fontSize: '12px', color: '#a7f3d0' }} />
+              </PieChart>
+            </ResponsiveContainer>
+          )}
         </ChartCard>
 
         <ChartCard title="Top risk contributors">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={charts.teamRisk}>
-              <XAxis dataKey="name" tick={{ fill: chartText, fontSize: 12 }} />
-              <YAxis tick={{ fill: chartText }} />
-              <Tooltip />
-              <Bar dataKey="score" name="Risk score" radius={[4, 4, 0, 0]}>
-                {charts.teamRisk.map((entry) => <Cell key={entry.name} fill={riskColors[entry.riskTier]} />)}
-              </Bar>
-            </BarChart>
-          </ResponsiveContainer>
+          {!charts.teamRisk?.length ? (
+            <div className="grid h-full place-items-center text-sm text-slate-400">No team risk records yet.</div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={charts.teamRisk} margin={{ top: 10, right: 16, left: 0, bottom: 20 }}>
+                <CartesianGrid stroke="#1a331c" strokeDasharray="3 3" vertical={false} />
+                <XAxis dataKey="name" interval={0} tick={{ fill: chartText, fontSize: 11 }} />
+                <YAxis domain={[0, 100]} tick={{ fill: chartText, fontSize: 12 }} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={{ color: '#ecfdf5' }} labelStyle={{ color: '#00ff66', fontWeight: 600 }} cursor={{ fill: 'rgba(0, 255, 102, 0.08)' }} />
+                <Bar dataKey="score" name="Risk score" minPointSize={4} radius={[4, 4, 0, 0]}>
+                  {charts.teamRisk.map((entry) => <Cell key={entry.name} fill={riskColors[entry.riskTier] || '#00ff66'} />)}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          )}
         </ChartCard>
 
         <ChartCard title="Average risk score trend">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={charts.riskTrend}>
-              <XAxis dataKey="date" tick={{ fill: chartText, fontSize: 12 }} />
-              <YAxis domain={[0, 100]} tick={{ fill: chartText }} />
-              <Tooltip />
-              <Line type="monotone" dataKey="averageScore" name="Average score" stroke="#00ff41" strokeWidth={3} dot={false} />
-            </LineChart>
-          </ResponsiveContainer>
+          {!charts.riskTrend?.length ? (
+            <div className="grid h-full place-items-center text-sm text-slate-400">No trend points recorded yet.</div>
+          ) : (
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={charts.riskTrend} margin={{ top: 10, right: 16, left: 0, bottom: 10 }}>
+                <CartesianGrid stroke="#1a331c" strokeDasharray="3 3" />
+                <XAxis dataKey="date" tick={{ fill: chartText, fontSize: 11 }} />
+                <YAxis domain={[0, 100]} tick={{ fill: chartText, fontSize: 12 }} />
+                <Tooltip contentStyle={tooltipStyle} itemStyle={{ color: '#ecfdf5' }} labelStyle={{ color: '#00ff66', fontWeight: 600 }} />
+                <Line
+                  type="monotone"
+                  dataKey="averageScore"
+                  name="Average score"
+                  stroke="#00ff66"
+                  strokeWidth={3}
+                  dot={{ r: 5, fill: '#00ff66', stroke: '#040704', strokeWidth: 2 }}
+                  activeDot={{ r: 7, fill: '#ecfdf5' }}
+                />
+              </LineChart>
+            </ResponsiveContainer>
+          )}
         </ChartCard>
 
-        <ChartCard title="Assessment breakdown">
-          <div className="grid h-full grid-cols-1 gap-4 pt-2">
+        <section className="rounded-xl border border-slate-800 bg-slate-900/90 p-5">
+          <h2 className="mb-4 text-lg font-semibold text-slate-100">Assessment breakdown</h2>
+          <div className="grid gap-4 pt-1">
             <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
               <p className="text-sm text-slate-400">Assessed employees</p>
               <p className="mt-2 text-2xl font-bold text-cyan-400">{metrics.assessedEmployees}</p>
             </div>
             <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
-              <p className="text-sm text-slate-400">Medium risk</p>
-              <p className="mt-2 text-2xl font-bold text-amber-400">{metrics.mediumRiskEmployees}</p>
-            </div>
-            <div className="rounded-lg border border-slate-800 bg-slate-950/60 p-4">
-              <p className="text-sm text-slate-400">Low risk</p>
-              <p className="mt-2 text-2xl font-bold text-emerald-400">{metrics.lowRiskEmployees}</p>
+              <p className="text-sm text-slate-400">Medium & low risk employees</p>
+              <p className="mt-2 text-2xl font-bold text-emerald-400">{metrics.mediumRiskEmployees + metrics.lowRiskEmployees}</p>
             </div>
           </div>
-        </ChartCard>
+        </section>
       </section>
     </div>
   );

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getCurrentUser, login as loginRequest } from '../services/authService';
 
 const AuthContext = createContext(null);
@@ -12,6 +12,18 @@ export function AuthProvider({ children }) {
     }
   });
   const [isLoading, setIsLoading] = useState(true);
+
+  const refreshUser = useCallback(async () => {
+    if (!localStorage.getItem('cyber_awareness_token')) return null;
+    try {
+      const currentUser = await getCurrentUser();
+      setUser(currentUser);
+      localStorage.setItem('cyber_awareness_user', JSON.stringify(currentUser));
+      return currentUser;
+    } catch {
+      return null;
+    }
+  }, []);
 
   useEffect(() => {
     async function restoreSession() {
@@ -46,7 +58,7 @@ export function AuthProvider({ children }) {
     setUser(null);
   }
 
-  const value = useMemo(() => ({ user, isLoading, signIn, signOut }), [user, isLoading]);
+  const value = useMemo(() => ({ user, isLoading, signIn, signOut, refreshUser }), [user, isLoading, refreshUser]);
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

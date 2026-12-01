@@ -8,7 +8,9 @@ import { validateTrainingAssignment } from '../validators/trainingAssignmentVali
 import { sendTrainingAssignmentNotifications } from '../services/trainingNotificationService.js';
 
 function assignmentStatus(assignment, progress, now) {
-  if (assignment.availableAt > now) return 'SCHEDULED';
+  // Grace window of 60 seconds avoids immediate "SCHEDULED" lockouts due to minor client/server clock skew
+  const effectiveNow = new Date(now.getTime() + 60000);
+  if (assignment.availableAt > effectiveNow) return 'SCHEDULED';
   if (progress?.status === 'COMPLETED') return 'COMPLETED';
   if (assignment.dueAt && assignment.dueAt < now) return 'OVERDUE';
   if (progress?.status === 'IN_PROGRESS') return 'IN_PROGRESS';
@@ -18,7 +20,7 @@ function assignmentStatus(assignment, progress, now) {
 export const listTrainingAssignments = asyncHandler(async (request, response) => {
   const filter = request.user.role === 'EMPLOYEE' ? { employee: request.user._id } : {};
   const records = await TrainingAssignment.find(filter)
-    .populate('trainingModule', 'title description category difficulty contentType duration passingScore isActive quiz')
+    .populate('trainingModule', 'title description category difficulty contentType contentUrl duration passingScore isActive quiz')
     .populate({
       path: 'employee',
       select: 'name email department points badges trainingProgress',
@@ -44,6 +46,7 @@ export const listTrainingAssignments = asyncHandler(async (request, response) =>
           category: record.trainingModule.category,
           difficulty: record.trainingModule.difficulty,
           contentType: record.trainingModule.contentType,
+          contentUrl: record.trainingModule.contentUrl || '',
           duration: record.trainingModule.duration,
           passingScore: record.trainingModule.passingScore,
           quizQuestionCount: record.trainingModule.quiz.length
@@ -93,11 +96,14 @@ export const assignTraining = asyncHandler(async (request, response) => {
     updateOne: {
       filter: {
         trainingModule: module._id,
-        employee: employee._id,
-        availableAt: data.availableAt
+        employee: employee._id
       },
       update: {
-        $set: { dueAt: data.dueAt, assignedBy: request.user._id }
+        $set: {
+          availableAt: data.availableAt,
+          dueAt: data.dueAt,
+          assignedBy: request.user._id
+        }
       },
       upsert: true
     }

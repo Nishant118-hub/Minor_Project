@@ -19,7 +19,9 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [notice, setNotice] = useState(location.state?.registered ? 'Account created. Sign in with your new credentials.' : '');
+  const [notice, setNotice] = useState(
+    location.state?.notice || (location.state?.registered ? 'Account created. Sign in with your new credentials.' : '')
+  );
 
   if (user) return <Navigate to={destinations[user.role] || '/'} replace />;
 
@@ -66,7 +68,12 @@ export default function LoginPage() {
             />
           </label>
           <div className="mb-6">
-            <label htmlFor="login-password" className="block text-sm font-medium text-slate-300">Password</label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="login-password" className="block text-sm font-medium text-slate-300">Password</label>
+              <Link to="/forgot-password" className="text-xs font-semibold text-cyan-400 hover:underline">
+                Forgot password?
+              </Link>
+            </div>
             <div className="mt-1 flex overflow-hidden rounded-lg border border-slate-700 bg-slate-950/80 transition-colors focus-within:border-cyan-400">
               <input
                 id="login-password"

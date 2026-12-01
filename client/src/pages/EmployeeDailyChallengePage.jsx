@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 
 export default function EmployeeDailyChallengePage() {
+  const { refreshUser } = useAuth();
   const [data, setData] = useState(null);
   const [news, setNews] = useState([]);
+  const [newsSource, setNewsSource] = useState('');
+  const [refreshingNews, setRefreshingNews] = useState(false);
   const [loading, setLoading] = useState(true);
   const [selectedOption, setSelectedOption] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -21,6 +25,7 @@ export default function EmployeeDailyChallengePage() {
         ]);
         setData(challengeRes.data);
         setNews(newsRes.data.news || []);
+        setNewsSource(newsRes.data.source || '');
         if (challengeRes.data.alreadyCompleted) {
           setResult(challengeRes.data.completionResult);
         } else {
@@ -49,6 +54,19 @@ export default function EmployeeDailyChallengePage() {
     return () => clearInterval(interval);
   }, [timerActive, timeLeft]);
 
+  async function handleRefreshNews() {
+    setRefreshingNews(true);
+    try {
+      const { data: newsRes } = await api.get('/daily-challenge/news?refresh=true');
+      setNews(newsRes.news || []);
+      setNewsSource(newsRes.source || '');
+    } catch {
+      // Keep existing news
+    } finally {
+      setRefreshingNews(false);
+    }
+  }
+
   async function handleSubmit(e) {
     e?.preventDefault();
     if (selectedOption === null) return;
@@ -71,6 +89,7 @@ export default function EmployeeDailyChallengePage() {
           level: res.data.level
         }));
       }
+      await refreshUser();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to submit challenge answer.');
     } finally {
@@ -94,7 +113,7 @@ export default function EmployeeDailyChallengePage() {
         <div className="flex items-center gap-3">
           <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-center">
             <p className="text-xs text-amber-300 font-semibold uppercase">Daily Streak</p>
-            <p className="text-2xl font-black text-amber-400">{data.streak?.current || 0} <span className="text-xs font-normal text-slate-400">days</span></p>
+            <p className="text-2xl font-black text-amber-400">🔥 {data.streak?.current || 0} <span className="text-xs font-normal text-slate-400">days</span></p>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-900 px-4 py-2.5 text-center">
             <p className="text-xs text-slate-400 font-semibold uppercase">Best Streak</p>
@@ -107,7 +126,7 @@ export default function EmployeeDailyChallengePage() {
 
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Main Challenge Card */}
-        <div className="lg:col-span-8 space-y-4">
+        <div className="lg:col-span-7 space-y-4">
           <article className="rounded-xl border border-slate-800 bg-slate-900 p-6 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
               <div className="flex items-center gap-2">
@@ -125,7 +144,6 @@ export default function EmployeeDailyChallengePage() {
               )}
             </div>
 
-            {/* Scenario Presentation Box */}
             <div className="rounded-xl border border-slate-700 bg-slate-950 p-4 space-y-3">
               <div className="flex items-center justify-between text-xs text-slate-400">
                 <span>Sender / Channel: <strong className="text-slate-200">{challenge.sender}</strong></span>
@@ -136,11 +154,8 @@ export default function EmployeeDailyChallengePage() {
               </div>
             </div>
 
-            {/* Question */}
             <div>
               <h2 className="text-base font-semibold text-slate-100">{challenge.question}</h2>
-
-              {/* Options */}
               <div className="mt-3 space-y-2.5">
                 {challenge.options.map((optionText, idx) => (
                   <button
@@ -163,7 +178,6 @@ export default function EmployeeDailyChallengePage() {
               </div>
             </div>
 
-            {/* Action or Result Breakdown */}
             {!result ? (
               <div className="flex justify-end pt-2">
                 <button
@@ -180,7 +194,7 @@ export default function EmployeeDailyChallengePage() {
               }`}>
                 <div className="flex items-center justify-between">
                   <h3 className={`text-base font-bold ${result.isCorrect ? 'text-emerald-400' : 'text-amber-400'}`}>
-                    {result.isCorrect ? 'Correct Classification!' : 'Learning Opportunity'}
+                    {result.isCorrect ? '🎉 Correct Classification!' : '💡 Learning Opportunity'}
                   </h3>
                   <span className="rounded bg-slate-900/80 px-2.5 py-1 text-xs font-bold text-cyan-300">
                     +{result.pointsEarned || 15} points
@@ -204,23 +218,58 @@ export default function EmployeeDailyChallengePage() {
           </article>
         </div>
 
-        {/* Threat of the Week & News Feed */}
-        <div className="lg:col-span-4 space-y-4">
-          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5">
-            <h3 className="text-sm font-semibold uppercase tracking-wider text-cyan-400">Security News & Threat Feed</h3>
-            <p className="mt-1 text-xs text-slate-400">Current real-world scams and trending threats in India and globally.</p>
+        {/* Real-World AI-Enriched Security News & Threat Feed */}
+        <div className="lg:col-span-5 space-y-4">
+          <div className="rounded-xl border border-slate-800 bg-slate-900 p-5 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-semibold uppercase tracking-wider text-cyan-400">Live Real-World AI Threat Feed</h3>
+                <p className="mt-1 text-xs text-slate-400">
+                  Real-world cybersecurity advisories analyzed with AI defense takeaways ({newsSource === 'LIVE_REAL_WORLD_AI' || newsSource === 'LIVE_AI_CACHE' ? 'Live Feed' : 'Advisory Feed'}).
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={refreshingNews}
+                onClick={handleRefreshNews}
+                className="shrink-0 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-slate-800 disabled:opacity-50"
+              >
+                {refreshingNews ? 'Fetching…' : '↻ Refresh'}
+              </button>
+            </div>
 
-            <div className="mt-4 space-y-3">
+            <div className="space-y-3 max-h-[680px] overflow-y-auto pr-1">
               {news.map((item) => (
-                <article key={item.id} className="rounded-lg border border-slate-800 bg-slate-950/70 p-3.5 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="rounded bg-rose-500/10 border border-rose-500/30 px-1.5 py-0.5 text-[10px] font-semibold text-rose-300">
-                      {item.tag}
-                    </span>
-                    <span className="text-[11px] text-slate-400">{item.date}</span>
+                <article key={item.id} className="rounded-lg border border-slate-800 bg-slate-950/75 p-3.5 space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      <span className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                        item.tag === 'CRITICAL'
+                          ? 'bg-rose-500/15 border-rose-500/40 text-rose-300'
+                          : item.tag === 'HIGH'
+                          ? 'bg-amber-500/15 border-amber-500/40 text-amber-300'
+                          : 'bg-cyan-500/15 border-cyan-500/40 text-cyan-300'
+                      }`}>
+                        {item.tag}
+                      </span>
+                      <span className="text-[11px] font-medium text-cyan-300">{item.category}</span>
+                    </div>
+                    <span className="text-[11px] text-slate-400">{item.source ? `${item.source} · ` : ''}{item.date}</span>
                   </div>
-                  <h4 className="text-xs font-bold text-slate-200 leading-snug">{item.title}</h4>
+                  <h4 className="text-xs font-bold text-slate-100 leading-snug">{item.title}</h4>
                   <p className="text-[11px] text-slate-400 leading-relaxed">{item.summary}</p>
+                  {item.aiTakeaway && (
+                    <div className="rounded border border-cyan-500/20 bg-slate-900/90 p-2 text-[11px] text-cyan-200">
+                      {item.aiTakeaway}
+                    </div>
+                  )}
+                  {item.url && (
+                    <div className="pt-1 text-right">
+                      <a href={item.url} target="_blank" rel="noreferrer" className="text-[11px] font-semibold text-cyan-400 hover:underline">
+                        Read real-world advisory ↗
+                      </a>
+                    </div>
+                  )}
                 </article>
               ))}
             </div>

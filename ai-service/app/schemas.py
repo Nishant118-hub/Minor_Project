@@ -96,3 +96,27 @@ class MetaverseFinding(BaseModel):
     summary: str
     evidence: list[str] = Field(default_factory=list)
     mitigations: list[str] = Field(default_factory=list)
+
+
+class QuizGenerationRequest(BaseModel):
+    title: str = Field(default="", max_length=200)
+    description: str = Field(default="", max_length=4000)
+    category: str = Field(default="", max_length=100)
+    tags: list[str] = Field(default_factory=list)
+    difficulty: str = Field(default="BEGINNER", max_length=30)
+    contentType: str = Field(default="ARTICLE", max_length=30)
+    duration: int = Field(default=15, ge=1, le=480)
+    passingScore: int = Field(default=70, ge=0, le=100)
+    questionCount: int = Field(default=5, ge=1, le=20)
+
+
+class QuizQuestionItem(BaseModel):
+    question: str
+    options: list[str]
+    correctAnswer: int = Field(ge=0, le=3)
+    explanation: str = ""
+
+
+class QuizGenerationResponse(BaseModel):
+    questions: list[QuizQuestionItem]
+    source: str = "AI_SERVICE_NLP"

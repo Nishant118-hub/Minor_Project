@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
+import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 
 export default function EmployeeIncidentsPage() {
+  const { refreshUser } = useAuth();
   const [incidents, setIncidents] = useState([]);
   const [checklist, setChecklist] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -59,6 +61,7 @@ export default function EmployeeIncidentsPage() {
         hasClickedOrInteracted: false
       });
       loadData();
+      await refreshUser();
     } catch (err) {
       setError(err.response?.data?.message || 'Failed to submit incident report.');
     } finally {

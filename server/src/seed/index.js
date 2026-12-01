@@ -6,6 +6,7 @@ import InteractionLog from '../models/InteractionLog.js';
 import PhishingCampaign from '../models/PhishingCampaign.js';
 import QuizResult from '../models/QuizResult.js';
 import RiskScore from '../models/RiskScore.js';
+import TrainingAssignment from '../models/TrainingAssignment.js';
 import TrainingModule from '../models/TrainingModule.js';
 import { connectDatabase } from '../config/db.js';
 import { getCampaignTemplate } from '../services/campaignTemplates.js';
@@ -319,6 +320,36 @@ async function seedSimulations(admin, employees) {
   }
 }
 
+async function seedTrainingAssignments(admin, employees, modules) {
+  const starterModules = modules.slice(0, 3);
+  const availableAt = new Date(Date.now() - 3600000);
+  const dueAt = new Date(Date.now() + 14 * 86400000);
+  const ops = [];
+
+  for (const employee of employees) {
+    for (const mod of starterModules) {
+      ops.push({
+        updateOne: {
+          filter: { trainingModule: mod._id, employee: employee._id },
+          update: {
+            $setOnInsert: {
+              trainingModule: mod._id,
+              employee: employee._id,
+              assignedBy: admin._id,
+              availableAt,
+              dueAt
+            }
+          },
+          upsert: true
+        }
+      });
+    }
+  }
+  if (ops.length) {
+    await TrainingAssignment.bulkWrite(ops);
+  }
+}
+
 async function seedRiskAssessments(employees) {
   for (const employee of employees) {
     if (await RiskScore.exists({ userId: employee._id })) continue;
@@ -337,6 +368,7 @@ async function main() {
     }
     const modules = await seedTrainingModules(admin._id);
     const employees = users.filter((user) => user.role === 'EMPLOYEE');
+    await seedTrainingAssignments(admin, employees, modules);
     await seedAssessmentResults(employees, modules);
     await seedSimulations(admin, employees);
     await seedRiskAssessments(employees);

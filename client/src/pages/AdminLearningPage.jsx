@@ -39,10 +39,16 @@ export default function AdminLearningPage() {
   const [assignments, setAssignments] = useState([]);
   const [simulationProgress, setSimulationProgress] = useState([]);
   const [moduleForm, setModuleForm] = useState(emptyModuleForm);
+  const [aiQuestionCount, setAiQuestionCount] = useState(5);
+  const [generatingAiQuiz, setGeneratingAiQuiz] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [aiStatusMessage, setAiStatusMessage] = useState('');
+
   const [form, setForm] = useState({
     trainingModuleId: '',
     targetType: 'ALL',
     targetIds: [],
+    makeAvailableImmediately: true,
     availableAt: localDateTimeValue(),
     dueAt: ''
   });
@@ -137,6 +143,71 @@ export default function AdminLearningPage() {
     }));
   }
 
+  async function handleGenerateQuizFromDetails() {
+    if (!moduleForm.title.trim() && !moduleForm.description.trim() && !moduleForm.category.trim()) {
+      setError('Enter at least a Module title, Lesson content, or Category before generating questions with AI.');
+      return;
+    }
+    setError('');
+    setAiStatusMessage('');
+    setGeneratingAiQuiz(true);
+    try {
+      const { data } = await api.post('/training/generate-quiz', {
+        title: moduleForm.title,
+        description: moduleForm.description,
+        category: moduleForm.category,
+        tags: moduleForm.tags.split(',').map((t) => t.trim()).filter(Boolean),
+        difficulty: moduleForm.difficulty,
+        contentType: moduleForm.contentType,
+        duration: Number(moduleForm.duration) || 15,
+        passingScore: Number(moduleForm.passingScore) || 70,
+        questionCount: Number(aiQuestionCount) || 5
+      });
+      if (data.questions?.length) {
+        setModuleForm((current) => ({ ...current, quiz: data.questions }));
+        setAiStatusMessage(`AI (${data.source}) generated ${data.questions.length} quiz questions from your module details. Review or edit below.`);
+      }
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to generate AI quiz questions.');
+    } finally {
+      setGeneratingAiQuiz(false);
+    }
+  }
+
+  async function handleFileUploadForQuiz(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError('');
+    setAiStatusMessage('');
+    setUploadingFile(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('title', moduleForm.title || file.name.replace(/\.[^.]+$/, ''));
+      formData.append('category', moduleForm.category);
+      formData.append('difficulty', moduleForm.difficulty);
+      formData.append('questionCount', String(aiQuestionCount));
+
+      const { data } = await api.post('/training/extract-quiz-from-file', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' }
+      });
+
+      if (data.questions?.length) {
+        setModuleForm((current) => ({
+          ...current,
+          title: current.title || file.name.replace(/\.[^.]+$/, ''),
+          quiz: data.questions
+        }));
+        setAiStatusMessage(data.extractedSummary || `Identified ${data.questions.length} questions from ${file.name}.`);
+      }
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || 'Unable to extract quiz questions from the uploaded file.');
+    } finally {
+      setUploadingFile(false);
+      event.target.value = '';
+    }
+  }
+
   async function createModule(event) {
     event.preventDefault();
     setError('');
@@ -164,6 +235,7 @@ export default function AdminLearningPage() {
       setModules((current) => [data.module, ...current.filter((module) => module._id !== data.module._id)]);
       setForm((current) => ({ ...current, trainingModuleId: data.module._id }));
       setModuleForm(emptyModuleForm());
+      setAiStatusMessage('');
       setNotice(`Module “${data.module.title}” created. Schedule it below to make it available to employees.`);
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to create the training module.');
@@ -180,11 +252,15 @@ export default function AdminLearningPage() {
     setSubmitting(true);
     try {
       const targetIds = form.targetType === 'ALL' ? [] : form.targetIds;
+      const availableAtIso = form.makeAvailableImmediately
+        ? new Date().toISOString()
+        : new Date(form.availableAt).toISOString();
+
       const { data } = await api.post('/training/assignments', {
         trainingModuleId: form.trainingModuleId,
         targetType: form.targetType,
         targetIds,
-        availableAt: new Date(form.availableAt).toISOString(),
+        availableAt: availableAtIso,
         dueAt: form.dueAt ? new Date(form.dueAt).toISOString() : null
       });
       const newAssignmentCount = data.newAssignmentCount ?? data.assignedCount;
@@ -200,7 +276,13 @@ export default function AdminLearningPage() {
             : `${emailNotifications.message} Sent: ${emailNotifications.sent}; failed: ${emailNotifications.failed}; skipped: ${emailNotifications.skipped}.`
         );
       }
-      setForm((current) => ({ ...current, targetIds: [], availableAt: localDateTimeValue(), dueAt: '' }));
+      setForm((current) => ({
+        ...current,
+        targetIds: [],
+        makeAvailableImmediately: true,
+        availableAt: localDateTimeValue(),
+        dueAt: ''
+      }));
       await loadData();
     } catch (requestError) {
       setError(requestError.response?.data?.message || 'Unable to schedule training.');
@@ -216,7 +298,7 @@ export default function AdminLearningPage() {
       <header>
         <p className="text-sm font-semibold uppercase tracking-widest text-cyan-400">Admin learning</p>
         <h1 className="mt-2 text-3xl font-bold">Create and schedule training</h1>
-        <p className="mt-2 max-w-3xl text-slate-400">Create a learning module with a quiz, then assign it to employees, a department, or everyone. Employees see it on their Training page after it is available.</p>
+        <p className="mt-2 max-w-3xl text-slate-400">Create a learning module manually or generate quiz questions using AI from module details, a PDF, or an Excel/CSV sheet, then assign it to employees.</p>
       </header>
 
       {error && <div role="alert" className="rounded-xl border border-rose-800 bg-rose-950/30 p-4 text-rose-200">{error}</div>}
@@ -226,7 +308,7 @@ export default function AdminLearningPage() {
       <form onSubmit={createModule} className="space-y-5 rounded-xl border border-slate-800 bg-slate-900 p-5">
         <div>
           <h2 className="text-lg font-semibold">Create a training module</h2>
-          <p className="mt-1 text-sm text-slate-400">Add lesson details and quiz questions. New modules are not shown to employees until assigned.</p>
+          <p className="mt-1 text-sm text-slate-400">Provide module details below, then use AI to auto-generate quiz questions from your details or an uploaded PDF/Excel file.</p>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="block text-sm font-medium md:col-span-2">
@@ -277,11 +359,74 @@ export default function AdminLearningPage() {
           )}
         </div>
 
+        {/* AI Quiz Generator & PDF/Excel Importer */}
+        <section className="rounded-xl border border-cyan-500/30 bg-slate-950/80 p-4 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider text-cyan-400">AI Question Assistant</p>
+              <h3 className="text-sm font-semibold text-slate-100 mt-0.5">
+                Auto-generate questions from Module Details OR Upload PDF / Excel Sheet
+              </h3>
+            </div>
+            <label className="flex items-center gap-2 text-xs text-slate-300">
+              <span>Questions to generate:</span>
+              <select
+                value={aiQuestionCount}
+                onChange={(e) => setAiQuestionCount(Number(e.target.value))}
+                className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-slate-100"
+              >
+                <option value={3}>3</option>
+                <option value={5}>5</option>
+                <option value={8}>8</option>
+                <option value={10}>10</option>
+              </select>
+            </label>
+          </div>
+
+          <div className="grid gap-3 md:grid-cols-2">
+            <button
+              type="button"
+              disabled={generatingAiQuiz}
+              onClick={handleGenerateQuizFromDetails}
+              className="rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-4 py-3 text-left text-xs hover:bg-cyan-500/20 disabled:opacity-50 transition-colors"
+            >
+              <span className="block font-bold text-cyan-300 text-sm">
+                {generatingAiQuiz ? 'Generating with AI…' : '✨ Generate Questions from Module Details'}
+              </span>
+              <span className="block text-slate-400 mt-1">
+                Uses title, lesson content, category, tags & difficulty to build MCQs.
+              </span>
+            </button>
+
+            <label className="cursor-pointer rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-left text-xs hover:bg-emerald-500/20 transition-colors block">
+              <span className="block font-bold text-emerald-300 text-sm">
+                {uploadingFile ? 'Extracting with AI…' : '📄 Upload PDF or Excel (.xlsx / .csv)'}
+              </span>
+              <span className="block text-slate-400 mt-1">
+                AI extracts existing Q&A rows or generates new quiz questions from the document.
+              </span>
+              <input
+                type="file"
+                accept=".pdf,.xlsx,.xls,.csv,.txt"
+                disabled={uploadingFile}
+                onChange={handleFileUploadForQuiz}
+                className="sr-only"
+              />
+            </label>
+          </div>
+
+          {aiStatusMessage && (
+            <div className="rounded-lg border border-emerald-500/30 bg-emerald-950/30 px-3 py-2 text-xs text-emerald-200">
+              ✓ {aiStatusMessage}
+            </div>
+          )}
+        </section>
+
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 className="font-semibold">Quiz questions</h3>
+            <h3 className="font-semibold">Quiz questions ({moduleForm.quiz.length})</h3>
             <button type="button" disabled={moduleForm.quiz.length >= 30} onClick={() => setModuleForm((current) => ({ ...current, quiz: [...current.quiz, emptyQuestion()] }))} className="rounded-lg border border-slate-700 px-3 py-2 text-sm hover:bg-slate-800 disabled:opacity-50">
-              Add question
+              Add question manually
             </button>
           </div>
           {moduleForm.quiz.map((question, questionIndex) => (
@@ -322,6 +467,10 @@ export default function AdminLearningPage() {
       </form>
 
       <form onSubmit={scheduleTraining} className="space-y-5 rounded-xl border border-slate-800 bg-slate-900 p-5">
+        <div>
+          <h2 className="text-lg font-semibold">Schedule employee training</h2>
+          <p className="mt-1 text-sm text-slate-400">Assign an active module to all employees, selected departments, or specific individuals.</p>
+        </div>
         <div className="grid gap-4 md:grid-cols-2">
           <label className="block text-sm font-medium">
             Learning module
@@ -338,13 +487,27 @@ export default function AdminLearningPage() {
               <option value="EMPLOYEES">Selected employees</option>
             </select>
           </label>
-          <label className="block text-sm font-medium">
-            Available from
-            <input required type="datetime-local" value={form.availableAt} onChange={(event) => setForm({ ...form, availableAt: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2" />
-          </label>
+
+          <div className="space-y-2">
+            <label className="flex items-center gap-2 text-sm font-medium text-slate-200 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.makeAvailableImmediately}
+                onChange={(event) => setForm({ ...form, makeAvailableImmediately: event.target.checked })}
+              />
+              Make available immediately to employees
+            </label>
+            {!form.makeAvailableImmediately && (
+              <label className="block text-sm font-medium">
+                Available from
+                <input required type="datetime-local" value={form.availableAt} onChange={(event) => setForm({ ...form, availableAt: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2" />
+              </label>
+            )}
+          </div>
+
           <label className="block text-sm font-medium">
             Due date (optional)
-            <input type="datetime-local" min={form.availableAt} value={form.dueAt} onChange={(event) => setForm({ ...form, dueAt: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2" />
+            <input type="datetime-local" min={form.makeAvailableImmediately ? undefined : form.availableAt} value={form.dueAt} onChange={(event) => setForm({ ...form, dueAt: event.target.value })} className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2" />
           </label>
         </div>
 

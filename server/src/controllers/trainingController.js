@@ -6,6 +6,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireObjectId } from '../utils/objectId.js';
 import { validateTrainingCreate, validateTrainingUpdate } from '../validators/trainingValidator.js';
 import { calculateAndStoreRiskProfile } from '../services/riskProfileService.js';
+import { extractQuestionsFromUploadedFile, generateQuestionsFromModuleDetails } from '../services/quizGeneratorService.js';
 
 function safeModule(module) {
   const value = module.toObject ? module.toObject() : module;
@@ -88,4 +89,14 @@ export const updateLearningProgress = asyncHandler(async (request, response) => 
   await calculateAndStoreRiskProfile(user._id);
   const updatedProgress = user.trainingProgress.find((item) => String(item.module) === String(moduleId));
   response.json({ success: true, progress: updatedProgress });
+});
+
+export const generateQuizQuestions = asyncHandler(async (request, response) => {
+  const result = await generateQuestionsFromModuleDetails(request.body || {});
+  response.json({ success: true, ...result });
+});
+
+export const extractQuizFromFile = asyncHandler(async (request, response) => {
+  const result = await extractQuestionsFromUploadedFile(request.file, request.body || {});
+  response.json({ success: true, ...result });
 });

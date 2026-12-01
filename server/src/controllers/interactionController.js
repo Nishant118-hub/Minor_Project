@@ -5,6 +5,8 @@ import AppError from '../utils/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireObjectId } from '../utils/objectId.js';
 import { validateInteraction, validateSimulationClassification } from '../validators/interactionValidator.js';
+import { applyPointsAndLevel } from '../services/gamificationService.js';
+import { calculateAndStoreRiskProfile } from '../services/riskProfileService.js';
 
 async function updateCampaignStatistics(campaign) {
   const summary = await InteractionLog.aggregate([
@@ -57,7 +59,29 @@ export const recordInteraction = asyncHandler(async (request, response) => {
       : { source: 'authorized_in_app_simulation' }
   });
   await updateCampaignStatistics(campaign);
-  response.status(201).json({ success: true, interaction: { id: interaction.id, campaignId: interaction.campaignId, eventType: interaction.eventType, timestamp: interaction.timestamp, responseTime: interaction.responseTime } });
+
+  let pointsEarned = 0;
+  if (eventType === 'REPORTED') {
+    const user = await User.findById(request.user._id);
+    if (user) {
+      applyPointsAndLevel(user, 10);
+      await user.save();
+      pointsEarned = 10;
+    }
+    await calculateAndStoreRiskProfile(request.user._id);
+  }
+
+  response.status(201).json({
+    success: true,
+    pointsEarned,
+    interaction: {
+      id: interaction.id,
+      campaignId: interaction.campaignId,
+      eventType: interaction.eventType,
+      timestamp: interaction.timestamp,
+      responseTime: interaction.responseTime
+    }
+  });
 });
 
 export const listAvailableSimulations = asyncHandler(async (request, response) => {
@@ -135,15 +159,23 @@ export const classifySimulation = asyncHandler(async (request, response) => {
   });
   await updateCampaignStatistics(campaign);
   const isCorrect = classification === campaign.expectedClassification;
+  let pointsEarned = 0;
   if (isCorrect) {
-    await User.findByIdAndUpdate(request.user._id, { $inc: { points: 10 } });
+    const user = await User.findById(request.user._id);
+    if (user) {
+      applyPointsAndLevel(user, 10);
+      await user.save();
+      pointsEarned = 10;
+    }
   }
+  await calculateAndStoreRiskProfile(request.user._id);
 
   response.status(201).json({
     success: true,
     result: {
       classification,
       isCorrect,
+      pointsEarned,
       expectedClassification: campaign.expectedClassification,
       explanation: campaign.explanation,
       redFlags: campaign.redFlags || []

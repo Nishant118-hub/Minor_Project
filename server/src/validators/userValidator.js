@@ -38,7 +38,7 @@ function validateFields(payload, { requireNameAndEmail = false, allowPassword = 
     }
     values.isSimulationParticipant = payload.isSimulationParticipant;
   }
-  if (allowPassword && payload.password !== undefined) {
+  if (allowPassword && payload.password !== undefined && payload.password !== '') {
     if (typeof payload.password !== 'string' || payload.password.length < 8 || payload.password.length > 128) {
       throw new AppError('Password must be between 8 and 128 characters.', 400);
     }
@@ -49,7 +49,7 @@ function validateFields(payload, { requireNameAndEmail = false, allowPassword = 
 
 export function validateUserCreate(payload = {}) {
   const values = validateFields(payload, { requireNameAndEmail: true, allowPassword: true });
-  if (!values.password) throw new AppError('Password is required.', 400);
+  if (!values.password) throw new AppError('Password is required (between 8 and 128 characters).', 400);
   return values;
 }
 

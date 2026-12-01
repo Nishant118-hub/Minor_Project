@@ -4,6 +4,8 @@ import AppError from '../utils/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { requireObjectId } from '../utils/objectId.js';
 import { calculateAndStoreRiskProfile } from '../services/riskProfileService.js';
+import { buildEmployeeFeatures } from '../services/featureEngineeringService.js';
+import { generateMediaRecommendations } from '../services/mediaRecommendationService.js';
 
 async function assertRecommendationAccess(request, userId) {
   const user = await User.findById(userId);
@@ -35,5 +37,22 @@ export const getRecommendations = asyncHandler(async (request, response) => {
       source = calculation.source;
     }
   }
-  response.json({ success: true, riskTier: riskScore.riskTier, recommendations: riskScore.recommendations, calculatedAt: riskScore.calculatedAt, source });
+
+  const features = await buildEmployeeFeatures(userId);
+  const mediaRecommendations = generateMediaRecommendations({
+    riskTier: riskScore.riskTier,
+    weakAreas: riskScore.weakAreas || [],
+    categoryOutcomes: features.category_outcomes || {},
+    features
+  });
+
+  response.json({
+    success: true,
+    riskTier: riskScore.riskTier,
+    weakAreas: riskScore.weakAreas || [],
+    recommendations: riskScore.recommendations,
+    mediaRecommendations,
+    calculatedAt: riskScore.calculatedAt,
+    source
+  });
 });

@@ -21,6 +21,7 @@ export default function AdminUsersPage() {
   const [form, setForm] = useState(initialForm);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
 
   const managers = useMemo(() => departments.filter((department) => department.manager), [departments]);
@@ -58,17 +59,36 @@ export default function AdminUsersPage() {
     event.preventDefault();
     setSaving(true);
     setError('');
+    setNotice('');
+
+    if (form.password && (form.password.length < 8 || form.password.length > 128)) {
+      setError('Password must be between 8 and 128 characters.');
+      setSaving(false);
+      return;
+    }
 
     try {
       const payload = {
-        ...form,
-        department: form.department || undefined
+        name: form.name,
+        email: form.email,
+        role: form.role,
+        department: form.department || (editingId ? null : undefined),
+        designation: form.designation,
+        seniority: form.seniority,
+        isActive: form.isActive,
+        isSimulationParticipant: form.isSimulationParticipant
       };
+
+      if (!editingId || form.password.trim()) {
+        payload.password = form.password;
+      }
 
       if (editingId) {
         await api.put(`/users/${editingId}`, payload);
+        setNotice(`User "${form.name}" updated successfully.`);
       } else {
         await api.post('/users', payload);
+        setNotice(`User "${form.name}" created successfully.`);
       }
 
       resetForm();
@@ -82,6 +102,8 @@ export default function AdminUsersPage() {
 
   function startEdit(user) {
     setEditingId(user._id);
+    setError('');
+    setNotice('');
     setForm({
       name: user.name,
       email: user.email,
@@ -113,7 +135,8 @@ export default function AdminUsersPage() {
         <h1 className="mt-2 text-3xl font-bold">User management</h1>
       </section>
 
-      {error && <div className="rounded-xl border border-rose-800 bg-rose-950/30 p-4 text-rose-200">{error}</div>}
+      {error && <div role="alert" className="rounded-xl border border-rose-800 bg-rose-950/30 p-4 text-rose-200">{error}</div>}
+      {notice && <div role="status" className="rounded-xl border border-emerald-800 bg-emerald-950/30 p-4 text-emerald-200">{notice}</div>}
 
       <form onSubmit={handleSubmit} className="rounded-xl border border-slate-800 bg-slate-900 p-5">
         <div className="mb-4 flex items-center justify-between gap-3">
@@ -132,17 +155,28 @@ export default function AdminUsersPage() {
             <span className="text-slate-300">Email</span>
             <input name="email" type="email" value={form.email} onChange={handleChange} required className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none ring-0 transition focus:border-cyan-500" />
           </label>
-          {!editingId && (
-            <label className="space-y-2 text-sm">
-              <span className="text-slate-300">Password</span>
-              <input name="password" type="password" value={form.password} onChange={handleChange} required minLength={8} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none ring-0 transition focus:border-cyan-500" />
-            </label>
-          )}
+          <label className="space-y-2 text-sm">
+            <span className="text-slate-300">
+              {editingId ? 'New password (leave blank to keep current)' : 'Password (8–128 chars)'}
+            </span>
+            <input
+              name="password"
+              type="password"
+              value={form.password}
+              onChange={handleChange}
+              required={!editingId}
+              minLength={editingId && !form.password ? undefined : 8}
+              maxLength={128}
+              placeholder={editingId ? 'Leave blank to keep unchanged' : 'Min 8 characters'}
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none ring-0 transition focus:border-cyan-500"
+            />
+          </label>
           <label className="space-y-2 text-sm">
             <span className="text-slate-300">Role</span>
             <select name="role" value={form.role} onChange={handleChange} className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-slate-100 outline-none focus:border-cyan-500">
               <option value="EMPLOYEE">Employee</option>
               <option value="MANAGER">Manager</option>
+              <option value="SECURITY_ANALYST">Security Analyst</option>
               <option value="ADMIN">Admin</option>
             </select>
           </label>

@@ -7,7 +7,7 @@ import pandas as pd
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from app.api.routes import predict_risk
+from app.api.routes import generate_quiz_endpoint, predict_risk
 from app.main import health_check
 from app.recommendation_engine import recommend_training
 from app.config import settings
@@ -18,7 +18,7 @@ from app.risk_model import (
     train_model_from_csv,
     train_synthetic_model,
 )
-from app.schemas import AvailableTrainingModule, FeaturePayload
+from app.schemas import AvailableTrainingModule, FeaturePayload, QuizGenerationRequest
 from app.schemas import MetaverseAnalysisRequest
 from app.metaverse_engine import analyze_metaverse
 
@@ -221,6 +221,21 @@ class AiServiceContractTests(unittest.TestCase):
         for metric in ('validationAccuracy', 'validationPrecision', 'validationRecall', 'validationF1'):
             self.assertGreaterEqual(result[metric], 0)
             self.assertLessEqual(result[metric], 1)
+
+    def test_generate_quiz_from_module_details(self):
+        response = generate_quiz_endpoint(
+            QuizGenerationRequest(
+                title="Phishing & UPI Fraud",
+                description="Never share OTPs or enter your UPI PIN to receive cashback. Verify sender domains.",
+                category="Phishing",
+                tags=["upi", "phishing"],
+                questionCount=4,
+            )
+        )
+        self.assertEqual(len(response.questions), 4)
+        for q in response.questions:
+            self.assertEqual(len(q.options), 4)
+            self.assertIn(q.correctAnswer, {0, 1, 2, 3})
 
 
 if __name__ == "__main__":

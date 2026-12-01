@@ -47,3 +47,20 @@ export function validateLogin(payload = {}) {
 
   return { email, password };
 }
+
+export function validateForgotPassword(payload = {}) {
+  const email = requireText(payload.email, 'Email').toLowerCase();
+  if (!emailPattern.test(email)) {
+    throw new AppError('Please provide a valid email address.', 400);
+  }
+  return { email };
+}
+
+export function validateResetPassword(payload = {}) {
+  const token = requireText(payload.token, 'Reset token', 10);
+  const password = requireText(payload.password, 'Password', 8);
+  if (password.length > 128) {
+    throw new AppError('Password must not exceed 128 characters.', 400);
+  }
+  return { token, password };
+}
